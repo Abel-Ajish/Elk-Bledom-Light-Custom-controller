@@ -1,0 +1,27 @@
+*.iml
+.gradle
+/local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.idea/
+.kotlin/
+*.hprof
+/build
+/app/build
+/app/release
+captures/
+.externalNativeBuild
+.cxx
+local.properties
+*.apk
+*.aar
+*.jks
+*.keystore
+
+# Custom ignores
+bj_led_reference/
+.DS_Store
