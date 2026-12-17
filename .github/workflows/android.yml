@@ -3,12 +3,13 @@ name: Android CI and APK
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
     branches: [main]
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: android-${{ github.ref }}
@@ -62,3 +63,17 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ELK Studio 2.0.1
+          body: |
+            ELK Studio 2.0.1
+
+            - Fixed the Android camera RGBA_8888 format issue for hand tracking.
+            - Reduced camera-analysis workload and throttled gesture inference to improve responsiveness.
+            - Reduced unnecessary Bluetooth updates and added automatic reconnect handling.
+            - Includes the full installable Android APK built and checked by GitHub Actions.
+          files: app/build/outputs/apk/debug/app-debug.apk
