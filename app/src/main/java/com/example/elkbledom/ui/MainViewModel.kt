@@ -90,6 +90,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("elkbledom_prefs", Context.MODE_PRIVATE)
     private var mediaProjection: MediaProjection? = null
     private var connectJob: Job? = null
+    private var reconnectJob: Job? = null
     private var musicSyncJob: Job? = null
     private var screenSyncJob: Job? = null
     private var patternJob: Job? = null
@@ -106,11 +107,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             bleManager.connectionState.collect { state ->
                 _ui.update { it.copy(connectionState = state) }
                 if (state == ConnectionState.CONNECTED) {
+                    reconnectJob?.cancel()
+                    reconnectJob = null
                     if (_ui.value.selectedPattern == LedPattern.SOLID) {
                         applyCurrentColor()
                     } else {
                         startPatternLoop()
                     }
+                } else if (state == ConnectionState.DISCONNECTED || state == ConnectionState.ERROR) {
+                    scheduleReconnect()
                 }
             }
         }
@@ -140,7 +145,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             ?: prefs.getString("last_device_address", null)
                 ?.let { bleManager.getDeviceByAddress(it) }
             ?: return
+        lastDevice = device
         connectTo(device)
+    }
+
+    private fun scheduleReconnect() {
+        if (lastDevice == null || reconnectJob?.isActive == true) return
+        reconnectJob = viewModelScope.launch {
+            // Retry gently while the app is open; do not start a competing scan.
+            delay(1_500L)
+            if (_ui.value.connectionState == ConnectionState.DISCONNECTED ||
+                _ui.value.connectionState == ConnectionState.ERROR
+            ) {
+                lastDevice?.let { connectTo(it) }
+            }
+        }
     }
 
     fun disconnect() {
@@ -421,12 +440,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onHandGesture(sample: HandControlSample) {
         val now = android.os.SystemClock.elapsedRealtime()
-        if (now - lastGestureUpdateAt < 90L) return
+        if (now - lastGestureUpdateAt < 100L) return
         lastGestureUpdateAt = now
         if (_ui.value.connectionState != ConnectionState.CONNECTED) return
-        _ui.update { it.copy(hue = sample.hue, saturation = 1f, colorValue = 1f) }
-        setBrightness(sample.brightness)
-        if (bleManager.protocolVariant.value != ProtocolVariant.BJ_LED) applyCurrentColor()
+
+        val old = _ui.value
+        val brightness = sample.brightness.coerceIn(0, 100)
+        val hue = sample.hue.coerceIn(0f, 360f)
+        val brightnessChanged = kotlin.math.abs(old.brightness - brightness) >= 2
+        val hueChanged = kotlin.math.abs(old.hue - hue) >= 2.5f
+        _ui.update { it.copy(hue = hue, saturation = 1f, colorValue = 1f, brightness = brightness) }
+
+        val variant = bleManager.protocolVariant.value
+        val (r, g, b) = hsvToRgb(hue, 1f, 1f)
+        if (variant == ProtocolVariant.BJ_LED) {
+            // BJ_LED encodes brightness into RGB; send one combined update only when needed.
+            if (brightnessChanged || hueChanged) {
+                val factor = brightness / 100f
+                send(ELKBledomProtocol.setColor((r * factor).toInt(), (g * factor).toInt(), (b * factor).toInt(), variant))
+            }
+        } else {
+            if (brightnessChanged) send(ELKBledomProtocol.setBrightness(brightness, variant))
+            if (hueChanged) send(ELKBledomProtocol.setColor(r, g, b, variant))
+        }
     }
 
     fun setClapControl(enabled: Boolean) {

@@ -4,7 +4,9 @@ import android.Manifest
 import android.app.UiModeManager
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
+import android.content.BroadcastReceiver
 import android.content.ComponentName
+import android.content.IntentFilter
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
@@ -18,6 +20,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -134,9 +137,33 @@ class MainActivity : ComponentActivity() {
 
     // ─────────────────────────────────────────────────────────────────────────
 
+    private val bluetoothStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != BluetoothAdapter.ACTION_STATE_CHANGED) return
+            bluetoothEnabled = bluetoothAdapter()?.isEnabled == true
+            if (bluetoothEnabled) viewModel.reconnectIfNeeded()
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        ContextCompat.registerReceiver(
+            this,
+            bluetoothStateReceiver,
+            IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+    }
+
+    override fun onStop() {
+        try { unregisterReceiver(bluetoothStateReceiver) } catch (_: IllegalArgumentException) { }
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
-        viewModel.reconnectIfNeeded()
+        bluetoothEnabled = bluetoothAdapter()?.isEnabled == true
+        if (bluetoothEnabled) viewModel.reconnectIfNeeded()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

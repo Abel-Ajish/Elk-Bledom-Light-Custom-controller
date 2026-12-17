@@ -11,6 +11,7 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
+import android.util.Size
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedVisibility
@@ -149,18 +150,26 @@ private fun HandCameraPreview(
                 cameraProvider = provider
                 val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
                 val analysis = ImageAnalysis.Builder()
+                    // MediaPipe's MediaImageBuilder requires an RGBA_8888 Android Image.
+                    .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+                    // A small frame is much faster on entry-level phones; latest-only avoids queue lag.
+                    .setTargetResolution(Size(320, 240))
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .build()
                 analysis.setAnalyzer(executor) { proxy ->
+                    var mpImage: com.google.mediapipe.framework.image.MPImage? = null
                     try {
+                        val now = SystemClock.uptimeMillis()
+                        // Cap inference to ~10 fps; camera preview remains smooth independently.
+                        if (now - lastEmit < 100L) return@setAnalyzer
                         val detector = landmarker
                         val mediaImage = proxy.image
                         if (detector != null && mediaImage != null) {
-                            val mpImage = MediaImageBuilder(mediaImage).build()
+                            mpImage = MediaImageBuilder(mediaImage).build()
                             val processing = ImageProcessingOptions.builder()
                                 .setRotationDegrees(proxy.imageInfo.rotationDegrees)
                                 .build()
-                            val result = detector.detectForVideo(mpImage, processing, SystemClock.uptimeMillis())
+                            val result = detector.detectForVideo(mpImage, processing, now)
                             val points = result.landmarks().firstOrNull()
                             if (points != null && points.size >= 21) {
                                 fun distance(a: Int, b: Int): Float {
@@ -172,25 +181,22 @@ private fun HandCameraPreview(
                                 val openness = (distance(8, 0) + distance(12, 0) + distance(16, 0) + distance(20, 0)) / (4f * palm)
                                 val open = ((openness - 1.05f) / 1.25f).coerceIn(0f, 1f)
                                 val wrist = points[0]
-                                val now = SystemClock.uptimeMillis()
-                                if (now - lastEmit >= 75L) {
-                                    lastEmit = now
-                                    lastX = wrist.x()
-                                    onSample(
-                                        HandControlSample(
-                                            brightness = (open * 100f).toInt(),
-                                            hue = ((1f - wrist.y()).coerceIn(0f, 1f) * 360f) % 360f,
-                                            handOpen = open,
-                                            horizontal = lastX,
-                                        )
+                                lastEmit = now
+                                lastX = wrist.x()
+                                onSample(
+                                    HandControlSample(
+                                        brightness = (open * 100f).toInt(),
+                                        hue = ((1f - wrist.y()).coerceIn(0f, 1f) * 360f) % 360f,
+                                        handOpen = open,
+                                        horizontal = lastX,
                                     )
-                                }
+                                )
                             }
-                            mpImage.close()
                         }
                     } catch (e: Exception) {
                         onError("Hand tracking paused: ${e.localizedMessage ?: "camera frame error"}")
                     } finally {
+                        try { mpImage?.close() } catch (_: Exception) { }
                         proxy.close()
                     }
                 }
