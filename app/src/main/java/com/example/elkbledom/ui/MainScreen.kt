@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -130,49 +132,46 @@ fun MainScreen(
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { innerPadding ->
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(innerPadding),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            ConnectionCard(ui, vm)
-
+            item(key = "connection") { ConnectionCard(ui, vm) }
             if (ui.connectionState == ConnectionState.CONNECTED) {
-                BrightnessCard(ui.brightness, vm::setBrightness)
-
-                AnimatedVisibility(visible = !ui.isMusicSync && !ui.isScreenSync) {
-                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        ColorPreviewCard(
-                            hue = ui.hue,
-                            saturation = ui.saturation,
-                            colorValue = ui.colorValue,
-                            onClick = { showColorSheet = true },
-                        )
-                        SectionCard {
-                            PatternSelector(
-                                selectedPattern = ui.selectedPattern,
-                                patternSpeedMs = ui.patternSpeedMs,
-                                onPatternSelected = vm::selectPattern,
-                                onSpeedChanged = vm::setPatternSpeedMs,
-                                modifier = Modifier.fillMaxWidth(),
+                item(key = "brightness") { BrightnessCard(ui.brightness, vm::setBrightness) }
+                item(key = "colour-patterns") {
+                    AnimatedVisibility(visible = !ui.isMusicSync && !ui.isScreenSync) {
+                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            ColorPreviewCard(
+                                hue = ui.hue,
+                                saturation = ui.saturation,
+                                colorValue = ui.colorValue,
+                                onClick = { showColorSheet = true },
                             )
+                            SectionCard {
+                                PatternSelector(
+                                    selectedPattern = ui.selectedPattern,
+                                    patternSpeedMs = ui.patternSpeedMs,
+                                    onPatternSelected = vm::selectPattern,
+                                    onSpeedChanged = vm::setPatternSpeedMs,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
                         }
                     }
                 }
-
-                MusicSyncCard(ui, vm)
-                ScreenSyncCard(ui, vm)
-                AmbilightCard(ui.isAmbilightSmooth, vm::setAmbilightSmooth)
-                DoubleClapCard(ui, vm::setClapControl)
-                ScenePresetsCard(vm)
-                SleepTimerCard(ui, vm)
-                GestureControlCard(vm)
+                item(key = "music-sync") { MusicSyncCard(ui, vm) }
+                item(key = "screen-sync") { ScreenSyncCard(ui, vm) }
+                item(key = "ambilight") { AmbilightCard(ui.isAmbilightSmooth, vm::setAmbilightSmooth) }
+                item(key = "double-clap") { DoubleClapCard(ui, vm::setClapControl) }
+                item(key = "scenes") { ScenePresetsCard(vm) }
+                item(key = "sleep-timer") { SleepTimerCard(ui, vm) }
+                item(key = "gestures") { GestureControlCard(vm) }
             }
-
-            Spacer(Modifier.height(32.dp))
+            item(key = "bottom-space") { Spacer(Modifier.height(32.dp)) }
         }
     }
 
